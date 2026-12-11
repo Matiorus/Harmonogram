@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="pl" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PZD</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Niestandardowe paski przewijania i płynne przejścia */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.4); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.6); }
+        .glass-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 antialiased">
+
+    <!-- Górny pasek nawigacji -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+                    <i data-lucide="calendar-days" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">Dashboard Dydaktyczny</h1>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Dynamiczny wskaźnik dzisiejszej daty z komputera -->
+                <div class="hidden md:flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span id="currentDateText">Stan na: --.--.----</span>
+                </div>
+
+                <!-- Import pliku JSON -->
+                <input type="file" id="jsonFileInput" accept=".json,application/json" class="hidden">
+                <button id="importJsonBtn" title="Wczytaj plik schedule.json z dysku" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition active:scale-95">
+                    <i data-lucide="file-json" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+                    <span class="hidden sm:inline">Wczytaj JSON</span>
+                </button>
+
+                <!-- Przycisk eksportu CSV -->
+                <button id="exportCsvBtn" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition active:scale-95">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Eksportuj CSV</span>
+                </button>
+
+                <!-- Przełącznik motywu -->
+                <button id="themeToggle" aria-label="Przełącz motyw" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition">
+                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+
+        <!-- Wyróżniony baner: Najbliższe zajęcia -->
+        <section id="nextClassBanner" class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-700 text-white p-5 sm:p-6 shadow-xl shadow-blue-900/10">
+            <div class="absolute right-0 top-0 -mt-12 -mr-12 w-64 h-64 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+            <div class="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="space-y-1.5">
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-semibold tracking-wide uppercase">
+                        <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                        Najbliższe zajęcia
+                    </div>
+                    <h2 id="nextClassSubject" class="text-xl sm:text-2xl font-bold tracking-tight">Wczytywanie harmonogramu...</h2>
+                    <p id="nextClassMeta" class="text-blue-100 text-sm sm:text-base flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <span class="inline-flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> --.--.----</span>
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 lg:pt-0 border-t lg:border-t-0 border-white/15">
+                    <div class="px-3.5 py-2 rounded-xl bg-white/10 backdrop-blur-sm">
+                        <span class="block text-[11px] text-blue-200 uppercase font-medium">Forma</span>
+                        <span id="nextClassForm" class="font-semibold text-sm">—</span>
+                    </div>
+                    <div class="px-3.5 py-2 rounded-xl bg-white/10 backdrop-blur-sm">
+                        <span class="block text-[11px] text-blue-200 uppercase font-medium">Grupa studencka</span>
+                        <span id="nextClassGroup" class="font-semibold text-sm">—</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Karty KPI (Dynamiczne) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+            <!-- KPI 1: Łączna liczba godzin -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Godziny dydaktyczne</span>
+                    <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                        <i data-lucide="hourglass" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpiTotalHours" class="text-3xl font-extrabold tracking-tight">0h</span>
+                    <span id="kpiFilteredNote" class="text-xs text-slate-400 hidden">(widok filtrowany)</span>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span class="text-emerald-600 dark:text-emerald-400 font-medium">Zrealizowane: <strong id="kpiDoneHours">0h</strong></span>
+                    <span class="text-amber-600 dark:text-amber-400 font-medium">Pozostałe: <strong id="kpiLeftHours">0h</strong></span>
+                </div>
+                <!-- Pasek postępu semestru -->
+                <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full mt-2 overflow-hidden">
+                    <div id="kpiProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- KPI 2: Bloki zajęć -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bloki zajęć</span>
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpiTotalBlocks" class="text-3xl font-extrabold tracking-tight">0</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">spotkań</span>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span class="text-slate-600 dark:text-slate-300">Zrealizowane: <strong id="kpiDoneBlocks">0</strong></span>
+                    <span class="text-blue-600 dark:text-blue-400 font-medium">Pozostałe: <strong id="kpiLeftBlocks">0</strong></span>
+                </div>
+                <p id="kpiDaysCount" class="text-[11px] text-slate-400 mt-2">Rozłożone na 0 dni zajęciowych</p>
+            </div>
+
+            <!-- KPI 3: Przedmioty i grupy -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Przedmioty i Grupy</span>
+                    <div class="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+                        <i data-lucide="book-open" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-3">
+                    <div>
+                        <span id="kpiSubjectsCount" class="text-3xl font-extrabold tracking-tight">0</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400 ml-1">przedmiotów</span>
+                    </div>
+                    <span class="text-slate-300 dark:text-slate-700">|</span>
+                    <div>
+                        <span id="kpiGroupsCount" class="text-2xl font-bold tracking-tight text-violet-600 dark:text-violet-400">0</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400 ml-1">grup</span>
+                    </div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 truncate" id="kpiTopSubject">
+                    Dominujący: —
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">Studia stacjonarne (S) i niestacjonarne (N)</p>
+            </div>
+
+            <!-- KPI 4: Tryb prowadzenia zajęć -->
+            <div class="glass-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tryb i Lokalizacje</span>
+                    <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <i data-lucide="building-2" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="kpiOnsiteHours" class="text-3xl font-extrabold tracking-tight">0h</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">stacjonarnie</span>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span class="text-cyan-600 dark:text-cyan-400 font-medium">Distance learning: <strong id="kpiOnlineHours">0h</strong></span>
+                    <span id="kpiOnlinePct" class="text-slate-500">0%</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">Budynki: S47, S55, F14 oraz Online</p>
+            </div>
+        </section>
+
+        <!-- Sekcja Wykresów (Chart.js) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Wykres 1: Rozkład godzin wg przedmiotów -->
+            <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-base font-bold">Godziny wg przedmiotów</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Obciążenie dydaktyczne dla aktualnych filtrów</p>
+                </div>
+                <div class="relative flex-1 min-h-[260px]">
+                    <canvas id="subjectChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Wykres 2: Rozkład godzin wg miesięcy -->
+            <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-base font-bold">Rozkład miesięczny (h)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Wrzesień 2026 – Luty 2027</p>
+                </div>
+                <div class="relative flex-1 min-h-[260px]">
+                    <canvas id="monthChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Wykres 3: Podział wg formy i trybu -->
+            <div class="lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-base font-bold">Forma i tryb (h)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Typ zajęć oraz lokalizacje</p>
+                </div>
+                <div class="relative flex-1 min-h-[260px]">
+                    <canvas id="formModeChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Interaktywny Harmonogram i Filtry -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+            <!-- Nagłówek harmonogramu i zakładki -->
+            <div class="p-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-lg font-bold flex items-center gap-2">
+                            <i data-lucide="list-todo" class="w-5 h-5 text-blue-600"></i>
+                            Harmonogram zajęć
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Filtruj i przeglądaj wszystkie bloki zajęć pogrupowane chronologicznie</p>
+                    </div>
+
+                    <!-- Zakładki czasowe -->
+                    <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start md:self-auto" role="tablist">
+                        <button data-tab="upcoming" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm">
+                            Nadchodzące
+                        </button>
+                        <button data-tab="all" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                            Wszystkie
+                        </button>
+                        <button data-tab="past" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                            Zrealizowane
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pasek filtrów -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-1">
+                    <!-- Wyszukiwarka tekstowa -->
+                    <div class="lg:col-span-4 relative">
+                        <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" id="searchInput" placeholder="Szukaj grupy, sali (np. 216), daty..."
+                            class="w-full pl-10 pr-4 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    </div>
+
+                    <!-- Filtr przedmiotu -->
+                    <div class="lg:col-span-3">
+                        <select id="subjectFilter" class="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            <option value="ALL">Wszystkie przedmioty</option>
+                            <option value="Programowanie w jezyku Python 1">Programowanie w języku Python 1</option>
+                            <option value="Systemy i obliczenia rozproszone Blockchain">Systemy i obliczenia rozproszone Blockchain</option>
+                            <option value="Technologie Web3.0">Technologie Web3.0</option>
+                            <option value="Podstawy informatyki">Podstawy informatyki</option>
+                            <option value="Nowatorski projekt indywidualny">Nowatorski projekt indywidualny</option>
+                            <option value="Praktyki i Tutor">Zajęcia z tutorem / Praktyki</option>
+                        </select>
+                    </div>
+
+                    <!-- Filtr formy zajęć -->
+                    <div class="lg:col-span-2">
+                        <select id="formFilter" class="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            <option value="ALL">Wszystkie formy</option>
+                            <option value="Cw">Ćwiczenia (Cw)</option>
+                            <option value="Labor">Laboratorium (Labor)</option>
+                            <option value="Wyk">Wykład (Wyk)</option>
+                            <option value="eLear">e-Learning (eLear)</option>
+                        </select>
+                    </div>
+
+                    <!-- Filtr lokalizacji / budynku -->
+                    <div class="lg:col-span-2">
+                        <select id="locationFilter" class="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            <option value="ALL">Wszystkie lokalizacje</option>
+                            <option value="S47">Budynek S47</option>
+                            <option value="S55">Budynek S55</option>
+                            <option value="F14">Budynek F14</option>
+                            <option value="Distance learning">Distance learning (Online)</option>
+                        </select>
+                    </div>
+
+                    <!-- Reset filtrów -->
+                    <div class="lg:col-span-1 flex">
+                        <button id="resetFiltersBtn" title="Wyczyść filtry" class="w-full px-3 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                            <span class="lg:hidden">Resetuj</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pasek statusu wyników -->
+            <div class="px-5 py-2.5 bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span id="resultsSummary">Wyświetlanie 0 wpisów</span>
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500"></span> S47</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-500"></span> S55</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span> F14</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-500"></span> Online</span>
+                </div>
+            </div>
+
+            <!-- Kontener pogrupowanych dni -->
+            <div id="scheduleContainer" class="divide-y divide-slate-200 dark:divide-slate-800 max-h-[750px] overflow-y-auto">
+                <div class="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                    Ładowanie danych z pliku <strong>schedule.json</strong>...
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Powiadomienie Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div id="toastBox" class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 text-sm font-medium">
+            <i id="toastIcon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+            <span id="toastMessage">Wyeksportowano plik CSV</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Dynamiczna data lokalna z komputera użytkownika:
+         * - REFERENCE_DATE (YYYY-MM-DD) służy do podziału na zajęcia zrealizowane i nadchodzące
+         * - #currentDateText wyświetla dzisiejszą datę w formacie DD.MM.YYYY
+         */
+        function getSystemDateInfo() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            const hh = String(now.getHours()).padStart(2, '0');
+            const min = String(now.getMinutes()).padStart(2, '0');
+            return {
+                isoDate: `${yyyy}-${mm}-${dd}`,
+                plDate: `${dd}.${mm}.${yyyy}`,
+                timeHM: `${hh}:${min}`
+            };
+        }
+
+        const systemDate = getSystemDateInfo();
+        const REFERENCE_DATE = systemDate.isoDate;
+        const JSON_FILE_URL = './schedule.json';
+
+        let scheduleData = [];
+
+        // Stan aplikacji
+        let state = {
+            tab: 'upcoming', // 'upcoming' | 'all' | 'past'
+            search: '',
+            subject: 'ALL',
+            form: 'ALL',
+            location: 'ALL',
+            filteredData: []
+        };
+
+        // Instancje wykresów
+        let charts = {
+            subject: null,
+            month: null,
+            formMode: null
+        };
+
+        // Normalizacja nazw dla spójnego filtrowania i wykresów
+        function normalizeText(str = '') {
+            return str
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/ł/g, 'l')
+                .trim();
+        }
+
+        function getSubjectCategory(subject) {
+            const norm = normalizeText(subject);
+            if (
+                norm.includes('zajecia z tutorem') ||
+                norm.includes('praktyki zawodowej') ||
+                norm.includes('praktyki')
+            ) {
+                return 'Praktyki i Tutor';
+            }
+            if (norm.includes('programowanie w jezyku python 1')) {
+                return 'Programowanie w jezyku Python 1';
+            }
+            return subject;
+        }
+
+        // Formatowanie daty YYYY-MM-DD -> DD.MM.YYYY
+        function formatDatePL(dateStr) {
+            const [y, m, d] = String(dateStr).split('-');
+            return `${d}.${m}.${y}`;
+        }
+
+        // Walidacja i normalizacja rekordów z JSON
+        function sanitizeScheduleArray(raw) {
+            if (!Array.isArray(raw)) {
+                throw new Error('Plik JSON musi zawierać tablicę obiektów zajęć.');
+            }
+            return raw
+                .filter(item => item && typeof item === 'object' && item.date)
+                .map(item => ({
+                    date: String(item.date).trim(),
+                    day: String(item.day || '').trim(),
+                    time: String(item.time || '').trim(),
+                    hours: Number(item.hours) || 0,
+                    room: String(item.room || '').trim(),
+                    building: String(item.building || '').trim(),
+                    form: String(item.form || '').trim(),
+                    subject: String(item.subject || '').trim(),
+                    group: String(item.group || '').trim()
+                }))
+                .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+        }
+
+        // Wczytanie danych z pliku schedule.json przez fetch
+        async function loadScheduleFromJson() {
+            try {
+                const response = await fetch(`${JSON_FILE_URL}?t=${Date.now()}`, { cache: 'no-store' });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status} (${response.statusText})`);
+                }
+                const json = await response.json();
+                scheduleData = sanitizeScheduleArray(json);
+                updateNextClassBanner();
+                applyFilters();
+                showToast(`Wczytano ${scheduleData.length} wpisów z schedule.json`);
+            } catch (err) {
+                console.error('Błąd wczytywania schedule.json:', err);
+                document.getElementById('nextClassSubject').textContent = 'Oczekiwanie na plik schedule.json';
+                document.getElementById('nextClassMeta').innerHTML = `
+                    <span class="inline-flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> Dzisiaj: ${systemDate.plDate}</span>
+                `;
+                document.getElementById('scheduleContainer').innerHTML = `
+                    <div class="p-10 text-center space-y-3">
+                        <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
+                            <i data-lucide="file-warning" class="w-6 h-6"></i>
+                        </div>
+                        <h4 class="font-semibold text-base">Nie udało się automatycznie wczytać schedule.json</h4>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
+                            Jeśli otwierasz plik bezpośrednio z dysku (<code>file://</code>), przeglądarka może blokować <code>fetch()</code>. Uruchom lokalny serwer HTTP lub kliknij <strong>„Wczytaj JSON”</strong> w górnym pasku, aby wybrać plik ręcznie.
+                        </p>
+                        <p class="text-[11px] font-mono text-rose-600 dark:text-rose-400">${err.message}</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                showToast('Nie udało się wczytać schedule.json — użyj „Wczytaj JSON”', 'warn');
+            }
+        }
+
+        // Wczytanie pliku JSON wybranego przez użytkownika z dysku
+        function handleJsonFileUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    scheduleData = sanitizeScheduleArray(parsed);
+                    updateNextClassBanner();
+                    applyFilters();
+                    showToast(`Wczytano ${scheduleData.length} wpisów z pliku "${file.name}"`);
+                } catch (err) {
+                    console.error('Błąd parsowania JSON:', err);
+                    showToast(`Błąd w pliku JSON: ${err.message}`, 'warn');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file, 'utf-8');
+        }
+
+        // Aktualizacja banera najbliższych zajęć względem dzisiejszej daty z komputera
+        function updateNextClassBanner() {
+            const nextItem = scheduleData.find(item => item.date >= REFERENCE_DATE);
+            const subjectEl = document.getElementById('nextClassSubject');
+            const metaEl = document.getElementById('nextClassMeta');
+            const formEl = document.getElementById('nextClassForm');
+            const groupEl = document.getElementById('nextClassGroup');
+
+            if (!nextItem) {
+                subjectEl.textContent = 'Brak nadchodzących zajęć po dzisiejszej dacie';
+                metaEl.innerHTML = `<span class="inline-flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> Stan na: ${formatDatePL(REFERENCE_DATE)}</span>`;
+                formEl.textContent = '—';
+                groupEl.textContent = '—';
+                lucide.createIcons();
+                return;
+            }
+
+            const isToday = nextItem.date === REFERENCE_DATE;
+            const dayLabel = isToday
+                ? 'Dzisiaj, '
+                : (nextItem.day ? `${nextItem.day.charAt(0).toUpperCase() + nextItem.day.slice(1)}, ` : '');
+            const roomLabel = nextItem.building === 'Distance learning' ? 'Distance learning' : `Sala ${nextItem.room}`;
+
+            subjectEl.textContent = nextItem.subject;
+            metaEl.innerHTML = `
+                <span class="inline-flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> ${dayLabel}${formatDatePL(nextItem.date)}</span>
+                <span class="inline-flex items-center gap-1.5"><i data-lucide="watch" class="w-4 h-4"></i> ${nextItem.time} (${nextItem.hours}h)</span>
+                <span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4"></i> ${roomLabel}</span>
+            `;
+            formEl.textContent = `${getFormLabel(nextItem.form)} (${nextItem.form})`;
+            groupEl.textContent = nextItem.group;
+            lucide.createIcons();
+        }
+
+        function getFormLabel(form) {
+            const labels = {
+                'Cw': 'Ćwiczenia',
+                'Labor': 'Laboratorium',
+                'Wyk': 'Wykład',
+                'eLear': 'e-Learning'
+            };
+            return labels[form] || form;
+        }
+
+        // Filtrowanie danych na podstawie bieżącego stanu
+        function applyFilters() {
+            const selectedSubjectNorm = normalizeText(state.subject);
+
+            state.filteredData = scheduleData.filter(item => {
+                // 1. Filtr zakładki czasowej (dzisiejsze i przyszłe = Nadchodzące; wcześniejsze = Zrealizowane)
+                if (state.tab === 'upcoming' && item.date < REFERENCE_DATE) return false;
+                if (state.tab === 'past' && item.date >= REFERENCE_DATE) return false;
+
+                // 2. Filtr przedmiotu
+                if (state.subject !== 'ALL') {
+                    if (state.subject === 'Praktyki i Tutor') {
+                        if (getSubjectCategory(item.subject) !== 'Praktyki i Tutor') return false;
+                    } else if (normalizeText(item.subject) !== selectedSubjectNorm) {
+                        return false;
+                    }
+                }
+
+                // 3. Filtr formy
+                if (state.form !== 'ALL' && item.form !== state.form) return false;
+
+                // 4. Filtr lokalizacji
+                if (state.location !== 'ALL' && item.building !== state.location) return false;
+
+                // 5. Wyszukiwarka tekstowa
+                if (state.search.trim() !== '') {
+                    const q = normalizeText(state.search);
+                    const searchable = normalizeText(`${item.date} ${formatDatePL(item.date)} ${item.day} ${item.time} ${item.room} ${item.form} ${item.subject} ${item.group}`);
+                    if (!searchable.includes(q)) return false;
+                }
+
+                return true;
+            });
+
+            updateKPIs();
+            updateCharts();
+            renderSchedule();
+        }
+
+        // Aktualizacja kart KPI
+        function updateKPIs() {
+            const selectedSubjectNorm = normalizeText(state.subject);
+
+            const contextData = scheduleData.filter(item => {
+                if (state.subject !== 'ALL') {
+                    if (state.subject === 'Praktyki i Tutor') {
+                        if (getSubjectCategory(item.subject) !== 'Praktyki i Tutor') return false;
+                    } else if (normalizeText(item.subject) !== selectedSubjectNorm) return false;
+                }
+                if (state.form !== 'ALL' && item.form !== state.form) return false;
+                if (state.location !== 'ALL' && item.building !== state.location) return false;
+                if (state.search.trim() !== '') {
+                    const q = normalizeText(state.search);
+                    const searchable = normalizeText(`${item.date} ${formatDatePL(item.date)} ${item.day} ${item.time} ${item.room} ${item.form} ${item.subject} ${item.group}`);
+                    if (!searchable.includes(q)) return false;
+                }
+                return true;
+            });
+
+            const totalHoursAll = contextData.reduce((acc, i) => acc + i.hours, 0);
+            const doneHours = contextData.filter(i => i.date < REFERENCE_DATE).reduce((acc, i) => acc + i.hours, 0);
+            const leftHours = contextData.filter(i => i.date >= REFERENCE_DATE).reduce((acc, i) => acc + i.hours, 0);
+
+            const doneBlocks = contextData.filter(i => i.date < REFERENCE_DATE).length;
+            const leftBlocks = contextData.filter(i => i.date >= REFERENCE_DATE).length;
+
+            const activeData = state.filteredData;
+            const activeHours = activeData.reduce((acc, i) => acc + i.hours, 0);
+            const uniqueDays = new Set(activeData.map(i => i.date)).size;
+            const uniqueSubjects = new Set(activeData.map(i => getSubjectCategory(i.subject))).size;
+            const uniqueGroups = new Set(activeData.map(i => i.group)).size;
+
+            const onsiteHours = activeData.filter(i => i.building !== 'Distance learning').reduce((acc, i) => acc + i.hours, 0);
+            const onlineHours = activeData.filter(i => i.building === 'Distance learning').reduce((acc, i) => acc + i.hours, 0);
+            const onlinePct = activeHours > 0 ? Math.round((onlineHours / activeHours) * 100) : 0;
+
+            const subjMap = {};
+            activeData.forEach(i => {
+                const cat = getSubjectCategory(i.subject);
+                subjMap[cat] = (subjMap[cat] || 0) + i.hours;
+            });
+            const topSubjEntry = Object.entries(subjMap).sort((a, b) => b[1] - a[1])[0];
+
+            document.getElementById('kpiTotalHours').textContent = state.tab === 'all' ? `${totalHoursAll}h` : `${activeHours}h`;
+            const filteredNote = document.getElementById('kpiFilteredNote');
+            if (state.tab !== 'all') {
+                filteredNote.textContent = `(z ${totalHoursAll}h w semestrze)`;
+                filteredNote.classList.remove('hidden');
+            } else {
+                filteredNote.classList.add('hidden');
+            }
+
+            document.getElementById('kpiDoneHours').textContent = `${doneHours}h`;
+            document.getElementById('kpiLeftHours').textContent = `${leftHours}h`;
+            const pctDone = totalHoursAll > 0 ? Math.round((doneHours / totalHoursAll) * 100) : 0;
+            document.getElementById('kpiProgressBar').style.width = `${pctDone}%`;
+
+            document.getElementById('kpiTotalBlocks').textContent = activeData.length;
+            document.getElementById('kpiDoneBlocks').textContent = doneBlocks;
+            document.getElementById('kpiLeftBlocks').textContent = leftBlocks;
+            document.getElementById('kpiDaysCount').textContent = `Rozłożone na ${uniqueDays} dni zajęciowych w widoku`;
+
+            document.getElementById('kpiSubjectsCount').textContent = uniqueSubjects;
+            document.getElementById('kpiGroupsCount').textContent = uniqueGroups;
+            document.getElementById('kpiTopSubject').textContent = topSubjEntry
+                ? `Dominujący: ${topSubjEntry[0]} (${topSubjEntry[1]}h)`
+                : 'Brak zajęć dla filtrów';
+
+            document.getElementById('kpiOnsiteHours').textContent = `${onsiteHours}h`;
+            document.getElementById('kpiOnlineHours').textContent = `${onlineHours}h`;
+            document.getElementById('kpiOnlinePct').textContent = `${onlinePct}%`;
+        }
+
+        // Inicjalizacja i aktualizacja wykresów Chart.js
+        function updateCharts() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#cbd5e1' : '#475569';
+            const gridColor = isDark ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
+
+            const data = state.filteredData;
+
+            const subjectCategories = [
+                'Programowanie w jezyku Python 1',
+                'Systemy i obliczenia rozproszone Blockchain',
+                'Technologie Web3.0',
+                'Podstawy informatyki',
+                'Nowatorski projekt indywidualny',
+                'Praktyki i Tutor'
+            ];
+            const subjectLabelsShort = [
+                'Python 1',
+                'Blockchain',
+                'Web3.0',
+                'Podstawy inf.',
+                'Nowatorski proj.',
+                'Tutor / Praktyki'
+            ];
+            const subjectValues = subjectCategories.map(cat =>
+                data.filter(i => getSubjectCategory(i.subject) === cat).reduce((s, i) => s + i.hours, 0)
+            );
+
+            if (charts.subject) charts.subject.destroy();
+            charts.subject = new Chart(document.getElementById('subjectChart'), {
+                type: 'bar',
+                data: {
+                    labels: subjectLabelsShort,
+                    datasets: [{
+                        label: 'Liczba godzin',
+                        data: subjectValues,
+                        backgroundColor: ['#3b82f6', '#6366f1', '#8b5cf6', '#10b981', '#f59e0b', '#06b6d4'],
+                        borderRadius: 8,
+                        barThickness: 22
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => subjectCategories[items[0].dataIndex],
+                                label: (ctx) => ` ${ctx.raw} godz. dydaktycznych`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } },
+                        y: { grid: { display: false }, ticks: { color: textColor, font: { size: 11, weight: '500' } } }
+                    }
+                }
+            });
+
+            const months = [
+                { key: '2026-09', label: 'Wrz 2026' },
+                { key: '2026-10', label: 'Paź 2026' },
+                { key: '2026-11', label: 'Lis 2026' },
+                { key: '2026-12', label: 'Gru 2026' },
+                { key: '2027-01', label: 'Sty 2027' },
+                { key: '2027-02', label: 'Lut 2027' }
+            ];
+            const monthValues = months.map(m =>
+                data.filter(i => i.date.startsWith(m.key)).reduce((s, i) => s + i.hours, 0)
+            );
+
+            if (charts.month) charts.month.destroy();
+            charts.month = new Chart(document.getElementById('monthChart'), {
+                type: 'bar',
+                data: {
+                    labels: months.map(m => m.label),
+                    datasets: [{
+                        label: 'Godziny w miesiącu',
+                        data: monthValues,
+                        backgroundColor: '#2563eb',
+                        hoverBackgroundColor: '#1d4ed8',
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: { label: (ctx) => ` ${ctx.raw} godz.` }
+                        }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } },
+                        x: { grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } }
+                    }
+                }
+            });
+
+            const formLabels = ['Ćwiczenia (Cw)', 'Laboratoria (Labor)', 'Wykłady (Wyk)', 'e-Learning (eLear)'];
+            const formKeys = ['Cw', 'Labor', 'Wyk', 'eLear'];
+            const formValues = formKeys.map(k => data.filter(i => i.form === k).reduce((s, i) => s + i.hours, 0));
+
+            if (charts.formMode) charts.formMode.destroy();
+            charts.formMode = new Chart(document.getElementById('formModeChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: formLabels,
+                    datasets: [{
+                        data: formValues,
+                        backgroundColor: ['#3b82f6', '#8b5cf6', '#f59e0b', '#06b6d4'],
+                        borderWidth: 2,
+                        borderColor: isDark ? '#0f172a' : '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: textColor, boxWidth: 12, padding: 12, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: { label: (ctx) => ` ${ctx.label}: ${ctx.raw}h` }
+                        }
+                    }
+                }
+            });
+        }
+
+        function getBuildingBadge(building, room) {
+            if (building === 'Distance learning') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-50 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
+                    <i data-lucide="wifi" class="w-3.5 h-3.5"></i> Distance learning
+                </span>`;
+            }
+            const styles = {
+                'S47': 'bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border-blue-200/70 dark:border-blue-800/60',
+                'S55': 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-800/60',
+                'F14': 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/60'
+            };
+            const cls = styles[building] || 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+            return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${cls}">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ${room}
+            </span>`;
+        }
+
+        function getFormBadge(form) {
+            const map = {
+                'Cw': { label: 'Ćwiczenia', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300' },
+                'Labor': { label: 'Laboratorium', cls: 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300' },
+                'Wyk': { label: 'Wykład', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' },
+                'eLear': { label: 'e-Learning', cls: 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-300' }
+            };
+            const item = map[form] || { label: form, cls: 'bg-slate-100 text-slate-700' };
+            return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold ${item.cls}">${item.label}</span>`;
+        }
+
+        function renderSchedule() {
+            const container = document.getElementById('scheduleContainer');
+            const summary = document.getElementById('resultsSummary');
+            const data = state.filteredData;
+
+            const totalH = data.reduce((s, i) => s + i.hours, 0);
+            summary.textContent = `Wyświetlanie ${data.length} bloków zajęć (${totalH} godz. dydaktycznych)`;
+
+            if (data.length === 0) {
+                container.innerHTML = `
+                    <div class="p-12 text-center space-y-3">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center">
+                            <i data-lucide="calendar-x" class="w-6 h-6"></i>
+                        </div>
+                        <h4 class="font-semibold text-base">Brak zajęć spełniających kryteria</h4>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">Spróbuj zmienić filtry wyszukiwania, lokalizację lub przełącz zakładkę czasową.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            const grouped = {};
+            data.forEach(item => {
+                if (!grouped[item.date]) {
+                    grouped[item.date] = { date: item.date, day: item.day, items: [], dayHours: 0 };
+                }
+                grouped[item.date].items.push(item);
+                grouped[item.date].dayHours += item.hours;
+            });
+
+            const nextClassDate = scheduleData.find(item => item.date >= REFERENCE_DATE)?.date;
+
+            const html = Object.values(grouped).map(group => {
+                const isNextDay = group.date === nextClassDate;
+                const isPast = group.date < REFERENCE_DATE;
+
+                const rowsHtml = group.items.map(cls => `
+                    <div class="p-4 sm:px-6 hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                            <div class="flex items-center gap-2 min-w-[145px]">
+                                <span class="font-mono text-sm font-bold text-slate-800 dark:text-slate-200">${cls.time}</span>
+                                <span class="text-xs font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">${cls.hours}h</span>
+                            </div>
+
+                            <div class="space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    ${getFormBadge(cls.form)}
+                                    <span class="font-semibold text-sm sm:text-base text-slate-900 dark:text-white">${cls.subject}</span>
+                                </div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                    <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                                    <span>Grupa: <strong class="font-medium text-slate-700 dark:text-slate-300">${cls.group}</strong></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/60">
+                            ${getBuildingBadge(cls.building, cls.room)}
+                        </div>
+                    </div>
+                `).join('');
+
+                return `
+                    <div class="bg-white dark:bg-slate-900">
+                        <div class="px-4 sm:px-6 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-y border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-10">
+                            <div class="flex items-center gap-2.5">
+                                <span class="text-sm font-bold text-slate-800 dark:text-slate-100">${formatDatePL(group.date)}</span>
+                                <span class="text-xs font-medium capitalize px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600">${group.day}</span>
+                                ${isNextDay ? `<span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-600 text-white">Najbliższy zjazd</span>` : ''}
+                                ${isPast ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">Zrealizowane</span>` : ''}
+                            </div>
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                ${group.items.length} ${group.items.length === 1 ? 'blok' : (group.items.length < 5 ? 'bloki' : 'bloków')} • ${group.dayHours}h
+                            </span>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800/70">
+                            ${rowsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        function exportToCSV() {
+            if (state.filteredData.length === 0) {
+                showToast('Brak danych do wyeksportowania', 'warn');
+                return;
+            }
+
+            const headers = ['Data', 'Dzień tygodnia', 'Godziny', 'Liczba godzin', 'Sala / Tryb', 'Budynek', 'Forma', 'Przedmiot', 'Grupa', 'Status'];
+            const rows = state.filteredData.map(item => [
+                formatDatePL(item.date),
+                item.day,
+                item.time,
+                item.hours,
+                `"${item.room}"`,
+                `"${item.building}"`,
+                item.form,
+                `"${item.subject}"`,
+                `"${item.group}"`,
+                item.date < REFERENCE_DATE ? 'Zrealizowane' : 'Nadchodzące'
+            ]);
+
+            const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `Plan_Zajec_Mateusz_Hyk_${state.tab}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast(`Wyeksportowano ${state.filteredData.length} wpisów do CSV`);
+        }
+
+        function showToast(msg, type = 'ok') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMessage').textContent = msg;
+            icon.setAttribute('data-lucide', type === 'warn' ? 'alert-triangle' : 'check-circle-2');
+            icon.className = type === 'warn' ? 'w-4 h-4 text-amber-400' : 'w-4 h-4 text-emerald-400';
+            lucide.createIcons();
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Ustawienie dzisiejszej daty pobranej z komputera użytkownika
+            document.getElementById('currentDateText').textContent = `Stan na: ${systemDate.plDate}`;
+            lucide.createIcons();
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.tab-btn').forEach(b => {
+                        b.classList.remove('bg-white', 'dark:bg-slate-700', 'text-blue-600', 'dark:text-blue-400', 'shadow-sm', 'font-semibold');
+                        b.classList.add('text-slate-600', 'dark:text-slate-400', 'font-medium');
+                    });
+                    btn.classList.add('bg-white', 'dark:bg-slate-700', 'text-blue-600', 'dark:text-blue-400', 'shadow-sm', 'font-semibold');
+                    btn.classList.remove('text-slate-600', 'dark:text-slate-400', 'font-medium');
+
+                    state.tab = btn.dataset.tab;
+                    applyFilters();
+                });
+            });
+
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                state.search = e.target.value;
+                applyFilters();
+            });
+
+            document.getElementById('subjectFilter').addEventListener('change', (e) => {
+                state.subject = e.target.value;
+                applyFilters();
+            });
+
+            document.getElementById('formFilter').addEventListener('change', (e) => {
+                state.form = e.target.value;
+                applyFilters();
+            });
+
+            document.getElementById('locationFilter').addEventListener('change', (e) => {
+                state.location = e.target.value;
+                applyFilters();
+            });
+
+            document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+                state.search = '';
+                state.subject = 'ALL';
+                state.form = 'ALL';
+                state.location = 'ALL';
+                document.getElementById('searchInput').value = '';
+                document.getElementById('subjectFilter').value = 'ALL';
+                document.getElementById('formFilter').value = 'ALL';
+                document.getElementById('locationFilter').value = 'ALL';
+                applyFilters();
+                showToast('Zresetowano filtry');
+            });
+
+            document.getElementById('importJsonBtn').addEventListener('click', () => {
+                document.getElementById('jsonFileInput').click();
+            });
+
+            document.getElementById('jsonFileInput').addEventListener('change', handleJsonFileUpload);
+
+            document.getElementById('exportCsvBtn').addEventListener('click', exportToCSV);
+
+            document.getElementById('themeToggle').addEventListener('click', () => {
+                document.documentElement.classList.toggle('dark');
+                updateCharts();
+            });
+
+            // Wczytaj schedule.json przy starcie
+            loadScheduleFromJson();
+        });
+    </script>
+</body>
+</html>
