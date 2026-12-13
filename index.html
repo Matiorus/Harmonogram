@@ -368,8 +368,8 @@
             };
         }
 
-        const systemDate = getSystemDateInfo();
-        const REFERENCE_DATE = systemDate.isoDate;
+        let systemDate = getSystemDateInfo();
+        let REFERENCE_DATE = systemDate.isoDate;
         const JSON_FILE_URL = './schedule.json';
 
         let scheduleData = [];
@@ -391,19 +391,57 @@
             formMode: null
         };
 
-        // Zwraca timestamp rozpoczęcia i zakończenia bloku zajęć na podstawie item.date oraz item.time ("HH:MM-HH:MM")
+        function refreshSystemClock() {
+            systemDate = getSystemDateInfo();
+            REFERENCE_DATE = systemDate.isoDate;
+            const dateEl = document.getElementById('currentDateText');
+            if (dateEl) {
+                dateEl.textContent = `Stan na: ${systemDate.plDate}, ${systemDate.timeHM}`;
+            }
+            if (scheduleData.length > 0) {
+                updateNextClassBanner();
+                applyFilters();
+            }
+        }
+
+        // Konwertuje ciąg "HH:MM-HH:MM" (np. "9:00-10:30" lub "10:45-12:15") na minuty od północy do poprawnego sortowania liczbowego
+        function parseTimeRangeMinutes(timeStr = '') {
+            const parts = String(timeStr).split('-').map(s => s.trim());
+            const parseHM = (hmStr, fallback) => {
+                if (!hmStr || !hmStr.includes(':')) return fallback;
+                const [h, m] = hmStr.split(':').map(Number);
+                if (isNaN(h) || isNaN(m)) return fallback;
+                return h * 60 + m;
+            };
+            return {
+                startMinutes: parseHM(parts[0], 0),
+                endMinutes: parseHM(parts[1], 23 * 60 + 59)
+            };
+        }
+
+        // Komparator sortujący chronologicznie po dacie, a następnie liczbowo po godzinie rozpoczęcia i zakończenia
+        function compareScheduleItems(a, b) {
+            const dateCmp = a.date.localeCompare(b.date);
+            if (dateCmp !== 0) return dateCmp;
+
+            const timeA = parseTimeRangeMinutes(a.time);
+            const timeB = parseTimeRangeMinutes(b.time);
+
+            if (timeA.startMinutes !== timeB.startMinutes) {
+                return timeA.startMinutes - timeB.startMinutes;
+            }
+            return timeA.endMinutes - timeB.endMinutes;
+        }
+
+        // Zwraca timestamp rozpoczęcia i zakończenia bloku zajęć na podstawie item.date oraz item.time
         function getClassTimestamps(item) {
             const [y, m, d] = item.date.split('-').map(Number);
-            const parts = item.time.split('-').map(s => s.trim());
+            const { startMinutes, endMinutes } = parseTimeRangeMinutes(item.time);
 
-            const parseHM = (hmStr, fallbackH, fallbackM) => {
-                if (!hmStr || !hmStr.includes(':')) return [fallbackH, fallbackM];
-                const [h, min] = hmStr.split(':').map(Number);
-                return [isNaN(h) ? fallbackH : h, isNaN(min) ? fallbackM : min];
-            };
-
-            const [startH, startM] = parseHM(parts[0], 0, 0);
-            const [endH, endM] = parseHM(parts[1], 23, 59);
+            const startH = Math.floor(startMinutes / 60);
+            const startM = startMinutes % 60;
+            const endH = Math.floor(endMinutes / 60);
+            const endM = endMinutes % 60;
 
             return {
                 start: new Date(y, m - 1, d, startH, startM, 0).getTime(),
@@ -469,7 +507,7 @@
                     subject: String(item.subject || '').trim(),
                     group: String(item.group || '').trim()
                 }))
-                .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+                .sort(compareScheduleItems);
         }
 
         async function loadScheduleFromJson() {
@@ -576,35 +614,37 @@
         function applyFilters() {
             const selectedSubjectNorm = normalizeText(state.subject);
 
-            state.filteredData = scheduleData.filter(item => {
-                // 1. Filtr zakładki czasowej uwzględniający godzinę zakończenia zajęć
-                if (state.tab === 'upcoming' && isClassPast(item)) return false;
-                if (state.tab === 'past' && !isClassPast(item)) return false;
+            state.filteredData = scheduleData
+                .filter(item => {
+                    // 1. Filtr zakładki czasowej uwzględniający godzinę zakończenia zajęć
+                    if (state.tab === 'upcoming' && isClassPast(item)) return false;
+                    if (state.tab === 'past' && !isClassPast(item)) return false;
 
-                // 2. Filtr przedmiotu
-                if (state.subject !== 'ALL') {
-                    if (state.subject === 'Praktyki i Tutor') {
-                        if (getSubjectCategory(item.subject) !== 'Praktyki i Tutor') return false;
-                    } else if (normalizeText(item.subject) !== selectedSubjectNorm) {
-                        return false;
+                    // 2. Filtr przedmiotu
+                    if (state.subject !== 'ALL') {
+                        if (state.subject === 'Praktyki i Tutor') {
+                            if (getSubjectCategory(item.subject) !== 'Praktyki i Tutor') return false;
+                        } else if (normalizeText(item.subject) !== selectedSubjectNorm) {
+                            return false;
+                        }
                     }
-                }
 
-                // 3. Filtr formy
-                if (state.form !== 'ALL' && item.form !== state.form) return false;
+                    // 3. Filtr formy
+                    if (state.form !== 'ALL' && item.form !== state.form) return false;
 
-                // 4. Filtr lokalizacji
-                if (state.location !== 'ALL' && item.building !== state.location) return false;
+                    // 4. Filtr lokalizacji
+                    if (state.location !== 'ALL' && item.building !== state.location) return false;
 
-                // 5. Wyszukiwarka tekstowa
-                if (state.search.trim() !== '') {
-                    const q = normalizeText(state.search);
-                    const searchable = normalizeText(`${item.date} ${formatDatePL(item.date)} ${item.day} ${item.time} ${item.room} ${item.form} ${item.subject} ${item.group}`);
-                    if (!searchable.includes(q)) return false;
-                }
+                    // 5. Wyszukiwarka tekstowa
+                    if (state.search.trim() !== '') {
+                        const q = normalizeText(state.search);
+                        const searchable = normalizeText(`${item.date} ${formatDatePL(item.date)} ${item.day} ${item.time} ${item.room} ${item.form} ${item.subject} ${item.group}`);
+                        if (!searchable.includes(q)) return false;
+                    }
 
-                return true;
-            });
+                    return true;
+                })
+                .sort(compareScheduleItems);
 
             updateKPIs();
             updateCharts();
@@ -877,10 +917,18 @@
                 grouped[item.date].dayHours += item.hours;
             });
 
+            // Sortujemy dni chronologicznie oraz bloki wewnątrz każdego dnia liczbowo po godzinie
+            const sortedGroups = Object.values(grouped)
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map(group => ({
+                    ...group,
+                    items: group.items.sort(compareScheduleItems)
+                }));
+
             // Data najbliższego niezrealizowanego jeszcze bloku
             const nextClassDate = scheduleData.find(item => !isClassPast(item))?.date;
 
-            const html = Object.values(grouped).map(group => {
+            const html = sortedGroups.map(group => {
                 const isNextDay = group.date === nextClassDate;
                 const isDayFullyPast = group.items.every(item => isClassPast(item));
 
@@ -1051,6 +1099,9 @@
             });
 
             loadScheduleFromJson();
+
+            // Automatyczne odświeżanie czasu i statusu zajęć co 30 sekund
+            setInterval(refreshSystemClock, 30000);
         });
     </script>
 </body>
