@@ -61,7 +61,7 @@
             </div>
 
             <div class="flex items-center gap-2 sm:gap-3">
-                <!-- Dynamiczny wskaźnik dzisiejszej daty z komputera -->
+                <!-- Dynamiczny wskaźnik dzisiejszej daty i godziny z komputera -->
                 <div class="hidden md:flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span id="currentDateText">Stan na: --.--.----</span>
@@ -353,11 +353,6 @@
     </div>
 
     <script>
-        /**
-         * Dynamiczna data lokalna z komputera użytkownika:
-         * - REFERENCE_DATE (YYYY-MM-DD) służy do podziału na zajęcia zrealizowane i nadchodzące
-         * - #currentDateText wyświetla dzisiejszą datę w formacie DD.MM.YYYY
-         */
         function getSystemDateInfo() {
             const now = new Date();
             const yyyy = now.getFullYear();
@@ -368,7 +363,8 @@
             return {
                 isoDate: `${yyyy}-${mm}-${dd}`,
                 plDate: `${dd}.${mm}.${yyyy}`,
-                timeHM: `${hh}:${min}`
+                timeHM: `${hh}:${min}`,
+                nowTimestamp: now.getTime()
             };
         }
 
@@ -395,7 +391,38 @@
             formMode: null
         };
 
-        // Normalizacja nazw dla spójnego filtrowania i wykresów
+        // Zwraca timestamp rozpoczęcia i zakończenia bloku zajęć na podstawie item.date oraz item.time ("HH:MM-HH:MM")
+        function getClassTimestamps(item) {
+            const [y, m, d] = item.date.split('-').map(Number);
+            const parts = item.time.split('-').map(s => s.trim());
+
+            const parseHM = (hmStr, fallbackH, fallbackM) => {
+                if (!hmStr || !hmStr.includes(':')) return [fallbackH, fallbackM];
+                const [h, min] = hmStr.split(':').map(Number);
+                return [isNaN(h) ? fallbackH : h, isNaN(min) ? fallbackM : min];
+            };
+
+            const [startH, startM] = parseHM(parts[0], 0, 0);
+            const [endH, endM] = parseHM(parts[1], 23, 59);
+
+            return {
+                start: new Date(y, m - 1, d, startH, startM, 0).getTime(),
+                end: new Date(y, m - 1, d, endH, endM, 0).getTime()
+            };
+        }
+
+        // Czy blok zajęć już się zakończył względem aktualnego czasu z komputera
+        function isClassPast(item) {
+            const { end } = getClassTimestamps(item);
+            return end <= systemDate.nowTimestamp;
+        }
+
+        // Czy blok zajęć trwa dokładnie teraz
+        function isClassOngoing(item) {
+            const { start, end } = getClassTimestamps(item);
+            return systemDate.nowTimestamp >= start && systemDate.nowTimestamp < end;
+        }
+
         function normalizeText(str = '') {
             return str
                 .toLowerCase()
@@ -420,13 +447,11 @@
             return subject;
         }
 
-        // Formatowanie daty YYYY-MM-DD -> DD.MM.YYYY
         function formatDatePL(dateStr) {
             const [y, m, d] = String(dateStr).split('-');
             return `${d}.${m}.${y}`;
         }
 
-        // Walidacja i normalizacja rekordów z JSON
         function sanitizeScheduleArray(raw) {
             if (!Array.isArray(raw)) {
                 throw new Error('Plik JSON musi zawierać tablicę obiektów zajęć.');
@@ -447,7 +472,6 @@
                 .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
         }
 
-        // Wczytanie danych z pliku schedule.json przez fetch
         async function loadScheduleFromJson() {
             try {
                 const response = await fetch(`${JSON_FILE_URL}?t=${Date.now()}`, { cache: 'no-store' });
@@ -482,7 +506,6 @@
             }
         }
 
-        // Wczytanie pliku JSON wybranego przez użytkownika z dysku
         function handleJsonFileUpload(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -505,17 +528,17 @@
             reader.readAsText(file, 'utf-8');
         }
 
-        // Aktualizacja banera najbliższych zajęć względem dzisiejszej daty z komputera
+        // Aktualizacja banera najbliższych zajęć z uwzględnieniem aktualnej godziny
         function updateNextClassBanner() {
-            const nextItem = scheduleData.find(item => item.date >= REFERENCE_DATE);
+            const nextItem = scheduleData.find(item => !isClassPast(item));
             const subjectEl = document.getElementById('nextClassSubject');
             const metaEl = document.getElementById('nextClassMeta');
             const formEl = document.getElementById('nextClassForm');
             const groupEl = document.getElementById('nextClassGroup');
 
             if (!nextItem) {
-                subjectEl.textContent = 'Brak nadchodzących zajęć po dzisiejszej dacie';
-                metaEl.innerHTML = `<span class="inline-flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> Stan na: ${formatDatePL(REFERENCE_DATE)}</span>`;
+                subjectEl.textContent = 'Brak nadchodzących zajęć po bieżącej dacie i godzinie';
+                metaEl.innerHTML = `<span class="inline-flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4"></i> Stan na: ${formatDatePL(REFERENCE_DATE)}, ${systemDate.timeHM}</span>`;
                 formEl.textContent = '—';
                 groupEl.textContent = '—';
                 lucide.createIcons();
@@ -523,8 +546,9 @@
             }
 
             const isToday = nextItem.date === REFERENCE_DATE;
+            const ongoing = isClassOngoing(nextItem);
             const dayLabel = isToday
-                ? 'Dzisiaj, '
+                ? (ongoing ? 'Teraz (dzisiaj), ' : 'Dzisiaj, ')
                 : (nextItem.day ? `${nextItem.day.charAt(0).toUpperCase() + nextItem.day.slice(1)}, ` : '');
             const roomLabel = nextItem.building === 'Distance learning' ? 'Distance learning' : `Sala ${nextItem.room}`;
 
@@ -549,14 +573,13 @@
             return labels[form] || form;
         }
 
-        // Filtrowanie danych na podstawie bieżącego stanu
         function applyFilters() {
             const selectedSubjectNorm = normalizeText(state.subject);
 
             state.filteredData = scheduleData.filter(item => {
-                // 1. Filtr zakładki czasowej (dzisiejsze i przyszłe = Nadchodzące; wcześniejsze = Zrealizowane)
-                if (state.tab === 'upcoming' && item.date < REFERENCE_DATE) return false;
-                if (state.tab === 'past' && item.date >= REFERENCE_DATE) return false;
+                // 1. Filtr zakładki czasowej uwzględniający godzinę zakończenia zajęć
+                if (state.tab === 'upcoming' && isClassPast(item)) return false;
+                if (state.tab === 'past' && !isClassPast(item)) return false;
 
                 // 2. Filtr przedmiotu
                 if (state.subject !== 'ALL') {
@@ -588,7 +611,6 @@
             renderSchedule();
         }
 
-        // Aktualizacja kart KPI
         function updateKPIs() {
             const selectedSubjectNorm = normalizeText(state.subject);
 
@@ -609,11 +631,11 @@
             });
 
             const totalHoursAll = contextData.reduce((acc, i) => acc + i.hours, 0);
-            const doneHours = contextData.filter(i => i.date < REFERENCE_DATE).reduce((acc, i) => acc + i.hours, 0);
-            const leftHours = contextData.filter(i => i.date >= REFERENCE_DATE).reduce((acc, i) => acc + i.hours, 0);
+            const doneHours = contextData.filter(i => isClassPast(i)).reduce((acc, i) => acc + i.hours, 0);
+            const leftHours = contextData.filter(i => !isClassPast(i)).reduce((acc, i) => acc + i.hours, 0);
 
-            const doneBlocks = contextData.filter(i => i.date < REFERENCE_DATE).length;
-            const leftBlocks = contextData.filter(i => i.date >= REFERENCE_DATE).length;
+            const doneBlocks = contextData.filter(i => isClassPast(i)).length;
+            const leftBlocks = contextData.filter(i => !isClassPast(i)).length;
 
             const activeData = state.filteredData;
             const activeHours = activeData.reduce((acc, i) => acc + i.hours, 0);
@@ -662,7 +684,6 @@
             document.getElementById('kpiOnlinePct').textContent = `${onlinePct}%`;
         }
 
-        // Inicjalizacja i aktualizacja wykresów Chart.js
         function updateCharts() {
             const isDark = document.documentElement.classList.contains('dark');
             const textColor = isDark ? '#cbd5e1' : '#475569';
@@ -856,14 +877,19 @@
                 grouped[item.date].dayHours += item.hours;
             });
 
-            const nextClassDate = scheduleData.find(item => item.date >= REFERENCE_DATE)?.date;
+            // Data najbliższego niezrealizowanego jeszcze bloku
+            const nextClassDate = scheduleData.find(item => !isClassPast(item))?.date;
 
             const html = Object.values(grouped).map(group => {
                 const isNextDay = group.date === nextClassDate;
-                const isPast = group.date < REFERENCE_DATE;
+                const isDayFullyPast = group.items.every(item => isClassPast(item));
 
-                const rowsHtml = group.items.map(cls => `
-                    <div class="p-4 sm:px-6 hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                const rowsHtml = group.items.map(cls => {
+                    const clsPast = isClassPast(cls);
+                    const clsOngoing = isClassOngoing(cls);
+
+                    return `
+                    <div class="p-4 sm:px-6 hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${clsPast && state.tab === 'all' ? 'opacity-65' : ''}">
                         <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
                             <div class="flex items-center gap-2 min-w-[145px]">
                                 <span class="font-mono text-sm font-bold text-slate-800 dark:text-slate-200">${cls.time}</span>
@@ -874,6 +900,7 @@
                                 <div class="flex flex-wrap items-center gap-2">
                                     ${getFormBadge(cls.form)}
                                     <span class="font-semibold text-sm sm:text-base text-slate-900 dark:text-white">${cls.subject}</span>
+                                    ${clsOngoing ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300">W trakcie</span>` : ''}
                                 </div>
                                 <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                     <i data-lucide="users" class="w-3.5 h-3.5"></i>
@@ -886,7 +913,7 @@
                             ${getBuildingBadge(cls.building, cls.room)}
                         </div>
                     </div>
-                `).join('');
+                `}).join('');
 
                 return `
                     <div class="bg-white dark:bg-slate-900">
@@ -895,7 +922,7 @@
                                 <span class="text-sm font-bold text-slate-800 dark:text-slate-100">${formatDatePL(group.date)}</span>
                                 <span class="text-xs font-medium capitalize px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600">${group.day}</span>
                                 ${isNextDay ? `<span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-600 text-white">Najbliższy zjazd</span>` : ''}
-                                ${isPast ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">Zrealizowane</span>` : ''}
+                                ${isDayFullyPast ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">Zrealizowane</span>` : ''}
                             </div>
                             <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                                 ${group.items.length} ${group.items.length === 1 ? 'blok' : (group.items.length < 5 ? 'bloki' : 'bloków')} • ${group.dayHours}h
@@ -929,7 +956,7 @@
                 item.form,
                 `"${item.subject}"`,
                 `"${item.group}"`,
-                item.date < REFERENCE_DATE ? 'Zrealizowane' : 'Nadchodzące'
+                isClassPast(item) ? 'Zrealizowane' : 'Nadchodzące'
             ]);
 
             const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
@@ -960,8 +987,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            // Ustawienie dzisiejszej daty pobranej z komputera użytkownika
-            document.getElementById('currentDateText').textContent = `Stan na: ${systemDate.plDate}`;
+            document.getElementById('currentDateText').textContent = `Stan na: ${systemDate.plDate}, ${systemDate.timeHM}`;
             lucide.createIcons();
 
             document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1024,7 +1050,6 @@
                 updateCharts();
             });
 
-            // Wczytaj schedule.json przy starcie
             loadScheduleFromJson();
         });
     </script>
